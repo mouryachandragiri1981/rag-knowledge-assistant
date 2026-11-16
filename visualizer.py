@@ -1,28 +1,36 @@
 import numpy as np
 import plotly.graph_objects as go
-from umap import UMAP
 from ingestor import get_chroma_collection
 
 def get_embeddings_from_chroma():
     _, collection = get_chroma_collection()
     result = collection.get(include=["embeddings", "documents", "metadatas"])
-    
+
     embeddings = np.array(result["embeddings"])
     documents = result["documents"]
     metadatas = result["metadatas"]
     return embeddings, documents, metadatas
 
+def reduce_to_3d(embeddings):
+    """Try UMAP first; fall back to PCA if UMAP/numba is blocked or fails to load."""
+    n = len(embeddings)
+    try:
+        from umap import UMAP
+        reducer = UMAP(n_components=3, n_neighbors=min(15, n - 1), min_dist=0.1, random_state=42)
+        return reducer.fit_transform(embeddings), "UMAP"
+    except Exception:
+        from sklearn.decomposition import PCA
+        return PCA(n_components=3).fit_transform(embeddings), "PCA"
+
 def build_3d_knowledge_map():
     embeddings, documents, metadatas = get_embeddings_from_chroma()
-    
+
     if len(embeddings) < 4:
         return None, "Need at least 4 chunks to build visualization."
 
-    print(f"Reducing {len(embeddings)} embeddings to 3D with UMAP...")
-    reducer = UMAP(n_components=3, n_neighbors=min(15, len(embeddings)-1), min_dist=0.1, random_state=42)
-    coords = reducer.fit_transform(embeddings)
+    print(f"Reducing {len(embeddings)} embeddings to 3D...")
+    coords, method = reduce_to_3d(embeddings)
 
-    # Build hover text
     hover_texts = []
     colors = []
     for i, (doc, meta) in enumerate(zip(documents, metadatas)):
@@ -49,11 +57,11 @@ def build_3d_knowledge_map():
     )])
 
     fig.update_layout(
-        title="📚 Knowledge Map — 3D Embedding Space",
+        title=f"📚 Knowledge Map — 3D Embedding Space ({method})",
         scene=dict(
-            xaxis_title="UMAP-1",
-            yaxis_title="UMAP-2",
-            zaxis_title="UMAP-3",
+            xaxis_title=f"{method}-1",
+            yaxis_title=f"{method}-2",
+            zaxis_title=f"{method}-3",
             bgcolor="rgb(10,10,30)",
             xaxis=dict(gridcolor="rgb(50,50,80)"),
             yaxis=dict(gridcolor="rgb(50,50,80)"),
@@ -65,7 +73,7 @@ def build_3d_knowledge_map():
         height=700,
     )
 
-    return fig, f"Mapped {len(embeddings)} chunks into 3D space."
+    return fig, f"Mapped {len(embeddings)} chunks into 3D space using {method}."
 
 if __name__ == "__main__":
     fig, msg = build_3d_knowledge_map()
