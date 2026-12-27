@@ -1,22 +1,11 @@
-import os
 from dotenv import load_dotenv
-from llama_index.llms.groq import Groq
-from llama_index.core import Settings
-from ingestor import load_existing_index, get_doc_count
+
+from ingestor import get_doc_count, load_existing_index
+from llm import setup_llm
 from retriever import query_with_sources
 
 load_dotenv()
 
-def setup_llm():
-    api_key = os.getenv("GROQ_API_KEY")
-    llm = Groq(
-        model="llama-3.3-70b-versatile",
-        api_key=api_key,
-        temperature=0.1,
-        max_tokens=1024,
-    )
-    Settings.llm = llm
-    return llm
 
 def ask(question: str):
     print(f"\nQuestion: {question}")
@@ -45,16 +34,17 @@ def ask(question: str):
         print(f"  Confidence: {src['confidence'].upper()} (score: {src['score']})")
         print(f"  Text: {src['text'][:200]}...")
 
+
 if __name__ == "__main__":
     print(f"Documents in knowledge base: {get_doc_count()}")
-    
+
     # Test questions
     questions = [
         "What is RAG and how does it work?",
         "What are the best vector databases?",
         "What is the difference between PCA and UMAP?",
     ]
-    
+
     for q in questions:
         ask(q)
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
