@@ -82,3 +82,41 @@ def test_query_with_sources_exact_return_shape():
             "page": "5",
         },
     ]
+
+
+def test_stream_query_with_sources_yields_tokens_and_sources():
+    mock_index = MagicMock()
+    mock_retriever = MagicMock()
+    mock_retriever.retrieve.return_value = [
+        _make_node("n1", "high text", 0.9, "guide.pdf", "1"),
+    ]
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.return_value = iter(
+        [
+            SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Part 1 "))]),
+            SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Part 2"))]),
+        ]
+    )
+
+    with (
+        patch("rag.retrieval.VectorIndexRetriever", return_value=mock_retriever),
+        patch("rag.generation.groq_sdk.Groq", return_value=mock_client),
+    ):
+        stream, sources = retriever.stream_query_with_sources(mock_index, "Explain")
+        collected = "".join(stream)
+
+    assert collected == "Part 1 Part 2"
+    assert len(sources) == 1
+    assert sources[0]["confidence"] == "high"
+
+
+def test_stream_query_with_sources_empty_returns_none():
+    mock_index = MagicMock()
+    mock_retriever = MagicMock()
+    mock_retriever.retrieve.return_value = []
+
+    with patch("rag.retrieval.VectorIndexRetriever", return_value=mock_retriever):
+        stream, sources = retriever.stream_query_with_sources(mock_index, "Missing")
+
+    assert stream is None
+    assert sources == []

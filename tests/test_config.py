@@ -5,6 +5,8 @@ from rag.config import Settings, get_settings
 _CONFIG_ENV_VARS = [
     "LLM_MODEL",
     "EMBED_MODEL",
+    "CLOUD_EMBED_MODEL",
+    "EMBED_BATCH_SIZE",
     "CHUNK_SIZE",
     "CHUNK_OVERLAP",
     "TOP_K",
@@ -84,3 +86,23 @@ def test_invalid_chroma_mode_raises(monkeypatch):
     monkeypatch.setenv("CHROMA_MODE", "invalid")
     with pytest.raises(ValueError, match="CHROMA_MODE"):
         get_settings()
+
+
+def test_streamlit_cloud_uses_fast_embed_model(monkeypatch):
+    monkeypatch.setenv("STREAMLIT_CLOUD", "1")
+    cfg = get_settings()
+    assert cfg.embed_model == "BAAI/bge-small-en-v1.5"
+    assert cfg.chroma_mode == "memory"
+
+
+def test_explicit_embed_model_wins_over_streamlit_cloud(monkeypatch):
+    monkeypatch.setenv("STREAMLIT_CLOUD", "1")
+    monkeypatch.setenv("EMBED_MODEL", "custom/override-embed")
+    cfg = get_settings()
+    assert cfg.embed_model == "custom/override-embed"
+
+
+def test_embed_batch_size_override(monkeypatch):
+    monkeypatch.setenv("EMBED_BATCH_SIZE", "64")
+    cfg = get_settings()
+    assert cfg.embed_batch_size == 64
