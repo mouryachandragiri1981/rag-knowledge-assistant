@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 import time
-from typing import Any, Sequence
+from typing import Any, Iterator, Sequence
 
 import groq as groq_sdk
 
@@ -33,6 +33,24 @@ class Answer:
     model: str
 
 
+def _build_messages(
+    question: str,
+    chunks: Sequence[Chunk],
+    cfg: Settings,
+) -> list[dict[str, str]]:
+    context = "\n\n".join(chunk.text for chunk in chunks[: cfg.context_k])
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"},
+    ]
+
+
+def _resolve_client(client: Any | None) -> Any:
+    return (
+        client if client is not None else groq_sdk.Groq(api_key=os.getenv("GROQ_API_KEY"))
+    )
+
+
 def generate_answer(
     question: str,
     chunks: Sequence[Chunk],
@@ -42,19 +60,13 @@ def generate_answer(
 ) -> Answer:
     """Generate an answer grounded in the top context chunks."""
     cfg = settings or get_settings()
-    context = "\n\n".join(chunk.text for chunk in chunks[: cfg.context_k])
-
-    groq_client = (
-        client if client is not None else groq_sdk.Groq(api_key=os.getenv("GROQ_API_KEY"))
-    )
+    messages = _build_messages(question, chunks, cfg)
+    groq_client = _resolve_client(client)
 
     start = time.perf_counter()
     response = groq_client.chat.completions.create(
         model=cfg.llm_model,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"},
-        ],
+        messages=messages,
         max_tokens=cfg.llm_max_tokens,
         temperature=cfg.llm_temperature,
     )
@@ -72,3 +84,32 @@ def generate_answer(
         latency_ms=latency_ms,
         model=cfg.llm_model,
     )
+
+
+def stream_answer(
+    question: str,
+    chunks: Sequence[Chunk],
+    *,
+    client: Any | None = None,
+    settings: Settings | None = None,
+) -> Iterator[str]:
+    """Stream answer tokens grounded in the top context chunks."""
+    cfg = settings or get_settings()
+    messages = _build_messages(question, chunks, cfg)
+    groq_client = _resolve_client(client)
+
+    stream = groq_client.chat.completions.create(
+        model=cfg.llm_model,
+        messages=messages,
+        max_tokens=cfg.llm_max_tokens,
+        temperature=cfg.llm_temperature,
+        stream=True,
+    )
+    for event in stream:
+        choices = getattr(event, "choices", None) or []
+        if not choices:
+            continue
+        delta = getattr(choices[0], "delta", None)
+        token = getattr(delta, "content", None) if delta is not None else None
+        if token:
+            yield token

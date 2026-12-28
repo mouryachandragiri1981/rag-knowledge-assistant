@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from rag.generation import Answer, SYSTEM_PROMPT, generate_answer
+from rag.generation import Answer, SYSTEM_PROMPT, generate_answer, stream_answer
 from rag.retrieval import Chunk
 
 
@@ -69,3 +69,19 @@ def test_generate_answer_uses_configured_model(monkeypatch):
 
     assert answer.model == "custom/test-model"
     assert mock_client.chat.completions.create.call_args.kwargs["model"] == "custom/test-model"
+
+
+def test_stream_answer_yields_tokens():
+    events = [
+        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Hello "))]),
+        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=None))]),
+        SimpleNamespace(choices=[]),
+        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="world"))]),
+    ]
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.return_value = iter(events)
+
+    tokens = list(stream_answer("hi", _make_chunks(2), client=mock_client))
+
+    assert tokens == ["Hello ", "world"]
+    assert mock_client.chat.completions.create.call_args.kwargs["stream"] is True
