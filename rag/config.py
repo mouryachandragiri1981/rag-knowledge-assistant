@@ -16,11 +16,17 @@ MODEL_PRICES_PER_1M: dict[str, dict[str, float] | None] = {
 }
 
 
+def is_cloud_env() -> bool:
+    """Return True when running inside Streamlit Cloud."""
+    val = os.getenv("STREAMLIT_CLOUD")
+    return bool(val and val.strip())
+
+
 def _resolve_chroma_mode() -> str:
     explicit = os.getenv("CHROMA_MODE")
     if explicit is not None and explicit.strip() != "":
         mode = explicit.strip().lower()
-    elif os.getenv("STREAMLIT_CLOUD"):
+    elif is_cloud_env():
         mode = "memory"
     else:
         mode = "persistent"
@@ -30,6 +36,18 @@ def _resolve_chroma_mode() -> str:
             f"Invalid CHROMA_MODE={mode!r}. Expected one of {VALID_CHROMA_MODES}."
         )
     return mode
+
+
+def _resolve_embed_model(default_local: str, default_cloud: str) -> str:
+    explicit = os.getenv("EMBED_MODEL")
+    if explicit is not None and explicit.strip() != "":
+        return explicit.strip()
+    if is_cloud_env():
+        cloud_override = os.getenv("CLOUD_EMBED_MODEL")
+        if cloud_override is not None and cloud_override.strip() != "":
+            return cloud_override.strip()
+        return default_cloud
+    return default_local
 
 
 def _load_model_prices() -> dict[str, dict[str, float] | None]:
@@ -53,6 +71,8 @@ class Settings:
     llm_model: str = "openai/gpt-oss-20b"
     judge_model: str = "openai/gpt-oss-120b"
     embed_model: str = "BAAI/bge-large-en-v1.5"
+    cloud_embed_model: str = "BAAI/bge-small-en-v1.5"
+    embed_batch_size: int = 32
     chunk_size: int = 512
     chunk_overlap: int = 50
     top_k: int = 5
@@ -81,10 +101,13 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        cloud_embed = os.getenv("CLOUD_EMBED_MODEL", cls.cloud_embed_model)
         return cls(
             llm_model=os.getenv("LLM_MODEL", cls.llm_model),
             judge_model=os.getenv("JUDGE_MODEL", cls.judge_model),
-            embed_model=os.getenv("EMBED_MODEL", cls.embed_model),
+            embed_model=_resolve_embed_model(cls.embed_model, cloud_embed),
+            cloud_embed_model=cloud_embed,
+            embed_batch_size=int(os.getenv("EMBED_BATCH_SIZE", cls.embed_batch_size)),
             chunk_size=int(os.getenv("CHUNK_SIZE", cls.chunk_size)),
             chunk_overlap=int(os.getenv("CHUNK_OVERLAP", cls.chunk_overlap)),
             top_k=int(os.getenv("TOP_K", cls.top_k)),
