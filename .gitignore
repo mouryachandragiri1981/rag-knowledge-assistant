@@ -7,3 +7,9 @@ __pycache__/
 knowledge_map.html
 data/
 *.pdf
+
+!eval/corpus/
+!eval/corpus/**
+eval/.chroma/
+eval/.cache/
+eval/results/*.checkpoint.jsonl
