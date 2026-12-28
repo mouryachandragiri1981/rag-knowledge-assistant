@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import json
 import os
+from typing import Mapping
 
 VALID_CHROMA_MODES = ("persistent", "memory")
+
+# Fill from the Groq pricing page: {"<model>": {"prompt": <usd_per_1m>, "completion": <usd_per_1m>}}
+MODEL_PRICES_PER_1M: dict[str, dict[str, float] | None] = {
+    "openai/gpt-oss-20b": None,  # fill from the Groq pricing page
+    "openai/gpt-oss-120b": None,  # fill from the Groq pricing page
+}
 
 
 def _resolve_chroma_mode() -> str:
@@ -24,11 +32,26 @@ def _resolve_chroma_mode() -> str:
     return mode
 
 
+def _load_model_prices() -> dict[str, dict[str, float] | None]:
+    prices: dict[str, dict[str, float] | None] = {
+        k: (dict(v) if v is not None else None) for k, v in MODEL_PRICES_PER_1M.items()
+    }
+    raw = os.getenv("MODEL_PRICES_JSON")
+    if raw and raw.strip():
+        parsed = json.loads(raw)
+        if not isinstance(parsed, Mapping):
+            raise ValueError("MODEL_PRICES_JSON must decode to a JSON object.")
+        for model_name, entry in parsed.items():
+            prices[str(model_name)] = dict(entry) if entry is not None else None
+    return prices
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime settings loaded from environment variables with baseline defaults."""
 
     llm_model: str = "openai/gpt-oss-20b"
+    judge_model: str = "openai/gpt-oss-120b"
     embed_model: str = "BAAI/bge-large-en-v1.5"
     chunk_size: int = 512
     chunk_overlap: int = 50
@@ -42,11 +65,25 @@ class Settings:
     medium_confidence_cutoff: float = 0.50
     llm_temperature: float = 0.1
     llm_max_tokens: int = 1024
+    judge_temperature: float = 0.0
+    judge_max_tokens: int = 1024
+    groq_min_delay_s: float = 2.0
+    groq_max_retries: int = 5
+    groq_backoff_base_s: float = 2.0
+    eval_corpus_path: str = "eval/corpus"
+    eval_chroma_path: str = "eval/.chroma"
+    eval_golden_path: str = "eval/golden.jsonl"
+    eval_results_dir: str = "eval/results"
+    eval_cache_dir: str = "eval/.cache"
+    model_prices_per_1m: dict[str, dict[str, float] | None] = field(
+        default_factory=_load_model_prices
+    )
 
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
             llm_model=os.getenv("LLM_MODEL", cls.llm_model),
+            judge_model=os.getenv("JUDGE_MODEL", cls.judge_model),
             embed_model=os.getenv("EMBED_MODEL", cls.embed_model),
             chunk_size=int(os.getenv("CHUNK_SIZE", cls.chunk_size)),
             chunk_overlap=int(os.getenv("CHUNK_OVERLAP", cls.chunk_overlap)),
@@ -64,6 +101,21 @@ class Settings:
             ),
             llm_temperature=float(os.getenv("LLM_TEMPERATURE", cls.llm_temperature)),
             llm_max_tokens=int(os.getenv("LLM_MAX_TOKENS", cls.llm_max_tokens)),
+            judge_temperature=float(
+                os.getenv("JUDGE_TEMPERATURE", cls.judge_temperature)
+            ),
+            judge_max_tokens=int(os.getenv("JUDGE_MAX_TOKENS", cls.judge_max_tokens)),
+            groq_min_delay_s=float(os.getenv("GROQ_MIN_DELAY_S", cls.groq_min_delay_s)),
+            groq_max_retries=int(os.getenv("GROQ_MAX_RETRIES", cls.groq_max_retries)),
+            groq_backoff_base_s=float(
+                os.getenv("GROQ_BACKOFF_BASE_S", cls.groq_backoff_base_s)
+            ),
+            eval_corpus_path=os.getenv("EVAL_CORPUS_PATH", cls.eval_corpus_path),
+            eval_chroma_path=os.getenv("EVAL_CHROMA_PATH", cls.eval_chroma_path),
+            eval_golden_path=os.getenv("EVAL_GOLDEN_PATH", cls.eval_golden_path),
+            eval_results_dir=os.getenv("EVAL_RESULTS_DIR", cls.eval_results_dir),
+            eval_cache_dir=os.getenv("EVAL_CACHE_DIR", cls.eval_cache_dir),
+            model_prices_per_1m=_load_model_prices(),
         )
 
 

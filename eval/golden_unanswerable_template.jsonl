@@ -1,0 +1,3 @@
+{"id": "unans-example-1", "question": "[REPLACE] What was the exact revenue reported for Q4 2029?", "type": "unanswerable", "split": "dev", "answerable": false, "expected_answer": "", "gold_sources": []}
+{"id": "unans-example-2", "question": "[REPLACE] Which author received the Nobel Prize in 1998 according to the corpus?", "type": "unanswerable", "split": "dev", "answerable": false, "expected_answer": "", "gold_sources": []}
+{"id": "unans-example-3", "question": "[REPLACE] What default TCP port does the internal billing daemon use?", "type": "unanswerable", "split": "test", "answerable": false, "expected_answer": "", "gold_sources": []}
