@@ -3,7 +3,7 @@ chroma_db/
 .env
 __pycache__/
 *.pyc
-.streamlit/
+.streamlit/secrets.toml
 knowledge_map.html
 data/
 *.pdf
