@@ -135,6 +135,8 @@ def _get_groq_client(api_key: str):
 
 @st.cache_resource(show_spinner=False)
 def _warm_up_models(embed_model: str):
+    if os.getenv("DISABLE_MODEL_WARMUP"):
+        return None
     """Load the embedding model in the background so the page renders immediately."""
     def _run():
         try:
